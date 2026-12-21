@@ -1,0 +1,68 @@
+name: Repository Backup
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Preview discovery and safety checks without writing backups'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repository-backup
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    name: Detect Changes
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-slim
+    timeout-minutes: 12
+    outputs:
+      selection: ${{ steps.detect.outputs.selection }}
+    steps:
+      - name: Check Out Manager
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare Repository Refs
+        id: detect
+        env:
+          BACKUP_CONFIG: ${{ secrets.BACKUP_CONFIG }}
+          BACKUP_SOURCES: ${{ secrets.BACKUP_SOURCES }}
+          BACKUP_DESTINATIONS: ${{ secrets.BACKUP_DESTINATIONS }}
+          PUBLIC_API_TOKEN: ${{ github.token }}
+        run: python3 scripts/backup.py --detect
+
+  backup:
+    name: Back Up Repositories
+    needs: detect
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.detect.result != 'success' || needs.detect.outputs.selection != 'none') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check Out Manager
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run Backup
+        env:
+          BACKUP_CONFIG: ${{ secrets.BACKUP_CONFIG }}
+          BACKUP_SOURCES: ${{ secrets.BACKUP_SOURCES }}
+          BACKUP_DESTINATIONS: ${{ secrets.BACKUP_DESTINATIONS }}
+          PUBLIC_API_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          BACKUP_SELECTION: ${{ needs.detect.result == 'success' && needs.detect.outputs.selection || 'all' }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python3 scripts/backup.py --dry-run
+          elif [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            python3 scripts/backup.py --selected
+          else
+            python3 scripts/backup.py
+          fi

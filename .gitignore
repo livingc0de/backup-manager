@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.env
+.env.*
+backup-config.local.json
+backup-sources.local.json
+backup-destinations.local.json

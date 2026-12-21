@@ -1,0 +1,30 @@
+name: Manager Tests
+
+on:
+  push:
+    paths:
+      - 'scripts/**'
+      - 'tests/**'
+      - '.github/workflows/**'
+  pull_request:
+    paths:
+      - 'scripts/**'
+      - 'tests/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Run Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check Out Manager
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run Tests
+        run: python3 -m unittest discover -s tests -v
